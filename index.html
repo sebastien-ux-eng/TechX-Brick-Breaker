@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#020617">
+    <title>TechX Brick Breaker | Édition Arcade AAA</title>
+
+    <!-- Manifest externe (indispensable pour PWABuilder) -->
+    <link rel="manifest" href="manifest.json">
+
+    <!-- Style (identique à la version précédente) -->
+    <style>
+        :root {
+            --neon-cyan: #00f2ff;
+            --neon-pink: #ff00de;
+            --neon-purple: #9d00ff;
+            --glass-bg: rgba(15, 23, 42, 0.85);
+            --bg-dark: #020617;
+            --seb-ux-border: rgba(255, 255, 255, 0.15);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background-color: var(--bg-dark);
+            color: #f8fafc;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            height: 100vh;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: background-color 0.5s ease;
+        }
+
+        #bg-canvas {
+            position: fixed;
+            top: 0; left: 0;
+            z-index: -1;
+            filter: blur(0px);
+            transition: opacity 0.5s;
+        }
+
+        .screen {
+            position: absolute;
+            inset: 0;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            backdrop-filter: blur(10px);
+            z-index: 10;
+            animation: fadeIn 0.5s ease-out;
+        }
+
+        .screen.active { display: flex; }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: scale(1.05); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        .panel {
+            text-align: center;
+            background: var(--glass-bg);
+            padding: 2.5rem;
+            border-radius: 2rem;
+            border: 1px solid var(--seb-ux-border);
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6);
+            width: 100%;
+            max-width: 450px;
+        }
+
+        .branding-sub {
+            font-size: 0.8rem;
+            letter-spacing: 0.3rem;
+            color: var(--neon-cyan);
+            margin-bottom: 0.5rem;
+            text-transform: uppercase;
+        }
+
+        h1.game-title {
+            font-size: 3.5rem;
+            font-weight: 900;
+            background: linear-gradient(to bottom, #fff, var(--neon-cyan));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 2rem;
+            filter: drop-shadow(0 0 10px rgba(0, 242, 255, 0.5));
+        }
+
+        .btn-group {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+            width: 250px;
+            margin: 0 auto;
+        }
+
+        .btn {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--seb-ux-border);
+            color: white;
+            padding: 0.9rem;
+            border-radius: 0.75rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.25s;
+            text-transform: uppercase;
+            letter-spacing: 0.1rem;
+            font-size: 0.9rem;
+        }
+
+        .btn:hover, .btn:active {
+            background: var(--neon-cyan);
+            color: var(--bg-dark);
+            transform: scale(1.03);
+            box-shadow: 0 0 20px var(--neon-cyan);
+        }
+
+        .btn-primary { background: var(--neon-purple); border: none; }
+        .btn-continue { background: #f97316; border: none; color: white; font-weight: bold; }
+        .btn-sound { background: rgba(255,255,255,0.1); border: 1px solid var(--seb-ux-border); }
+        .btn-sound.active { background: var(--neon-cyan); color: var(--bg-dark); }
+
+        .editor-msg { font-style: italic; color: var(--neon-pink); margin: 20px 0; }
+
+        #hud {
+            position: fixed;
+            top: 20px; left: 20px; right: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            pointer-events: none;
+            z-index: 5;
+        }
+
+        .hud-item {
+            background: var(--glass-bg);
+            padding: 0.5rem 1.2rem;
+            border-radius: 1rem;
+            border: 1px solid var(--seb-ux-border);
+        }
+
+        .hud-label { font-size: 0.6rem; color: var(--neon-cyan); text-transform: uppercase; }
+        .hud-value { font-size: 1.2rem; font-weight: bold; }
+
+        #pause-btn {
+            pointer-events: all;
+            background: var(--glass-bg);
+            border: 1px solid var(--seb-ux-border);
+            color: white;
+            padding: 0.8rem;
+            border-radius: 50%;
+            cursor: pointer;
+            margin-left: 0.5rem;
+        }
+
+        #game-canvas { background: transparent; touch-action: none; }
+
+        .watermark {
+            position: fixed;
+            bottom: 20px; left: 20px;
+            font-size: 0.7rem; opacity: 0.4; letter-spacing: 2px;
+        }
+
+        @media (max-width: 600px) {
+            h1.game-title { font-size: 2rem; }
+            .panel { width: 90%; padding: 1.8rem; }
+        }
+    </style>
+</head>
+<body>
+    <canvas id="bg-canvas"></canvas>
+
+    <!-- Menu principal -->
+    <div id="screen-menu" class="screen active">
+        <div class="panel">
+            <div class="branding-sub">Design System Seb-UX</div>
+            <h1 class="game-title">TECHX<br>BRICK BREAKER</h1>
+            <div class="btn-group">
+                <button class="btn btn-primary" id="btn-play">Jouer</button>
+                <button class="btn btn-continue" id="btn-continue" style="display:none;">Continuer</button>
+                <button class="btn" onclick="UI.showScreen('screen-settings')">Paramètres</button>
+            </div>
+        </div>
+        <div class="watermark">TECHX STUDIO // ÉDITION SEB-UX</div>
+    </div>
+
+    <!-- Paramètres -->
+    <div id="screen-settings" class="screen">
+        <div class="panel">
+            <h2 style="color:var(--neon-cyan); margin-bottom: 1.5rem;">Paramètres</h2>
+            <div class="btn-group">
+                <button class="btn btn-sound" id="btn-sound-settings">Effets sonores : ON</button>
+                <button class="btn" onclick="UI.showScreen('screen-about')">À propos</button>
+                <button class="btn" onclick="UI.showScreen('screen-editor')">Mode Éditeur</button>
+                <button class="btn" onclick="UI.showScreen('screen-menu')">Retour au menu</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- À propos -->
+    <div id="screen-about" class="screen">
+        <div class="panel">
+            <h2 style="color:var(--neon-cyan); margin-bottom: 1rem;">TECHX STUDIO</h2>
+            <p style="margin-bottom: 2rem; line-height: 1.6; opacity: 0.8; font-size: 0.9rem;">
+                Systèmes d'arcade haute performance développés par TechX. Propulsé par le Design System Seb-UX pour un retour interactif premium. Conçu pour des performances ultimes sur mobile et ordinateur.
+            </p>
+            <button class="btn" onclick="UI.showScreen('screen-settings')">Retour</button>
+        </div>
+    </div>
+
+    <!-- Éditeur -->
+    <div id="screen-editor" class="screen">
+        <div class="panel">
+            <h2 style="color: var(--neon-cyan);">MODE ÉDITEUR</h2>
+            <p class="editor-msg">Éditeur de niveau à venir dans TechX Engine v2.4</p>
+            <button class="btn" onclick="UI.showScreen('screen-settings')">Retour</button>
+        </div>
+    </div>
+
+    <!-- Niveau terminé -->
+    <div id="screen-complete" class="screen">
+        <div class="panel">
+            <div class="branding-sub">Mission réussie</div>
+            <h2 id="complete-title" style="margin-bottom: 1rem; color: var(--neon-cyan); font-size: 2rem;">NIVEAU 01 TERMINÉ</h2>
+            <div style="margin-bottom: 2rem;">
+                <p class="hud-label">Bonus de crédits</p>
+                <p id="complete-score" style="font-size: 2.5rem; font-weight: bold; color: white;">+500</p>
+            </div>
+            <div class="btn-group">
+                <button class="btn btn-primary" id="btn-next-level">Mission suivante</button>
+                <button class="btn" id="btn-replay-win">Rejouer la mission</button>
+                <button class="btn" onclick="UI.showScreen('screen-menu')">Menu principal</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Game Over -->
+    <div id="screen-over" class="screen">
+        <div class="panel">
+            <div class="branding-sub" style="color: var(--neon-pink);">Mission terminée</div>
+            <h2 style="margin-bottom: 1rem; font-size: 2.5rem;">GAME OVER</h2>
+            <div style="margin-bottom: 2rem;">
+                <p class="hud-label">Score final</p>
+                <p id="final-score" style="font-size: 2rem; font-weight: bold;">0000</p>
+            </div>
+            <div class="btn-group">
+                <button class="btn btn-continue" id="btn-continue-over">Continuer (+2 vies)</button>
+                <button class="btn btn-primary" id="btn-retry-level">Recommencer le niveau</button>
+                <button class="btn" onclick="UI.showScreen('screen-menu')">Quitter</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Pause -->
+    <div id="screen-pause" class="screen">
+        <div class="panel">
+            <h2 style="margin-bottom: 2rem;">PAUSE</h2>
+            <div class="btn-group">
+                <button class="btn btn-primary" onclick="Game.resumeFromPause()">Reprendre</button>
+                <button class="btn" onclick="Game.restartLevel()">Recommencer le niveau</button>
+                <button class="btn" onclick="UI.showScreen('screen-menu')">Quitter la mission</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Vue de jeu -->
+    <div id="screen-game" class="screen" style="backdrop-filter: none;">
+        <div id="hud">
+            <div class="hud-item">
+                <div class="hud-label">Mission</div>
+                <div id="hud-level" class="hud-value">01</div>
+            </div>
+            <div class="hud-item">
+                <div class="hud-label">Crédits</div>
+                <div id="hud-score" class="hud-value">0000</div>
+            </div>
+            <div class="hud-item">
+                <div class="hud-label">❤️</div>
+                <div id="hud-lives" class="hud-value">3</div>
+            </div>
+            <button id="pause-btn" onclick="Game.togglePause()">II</button>
+        </div>
+        <canvas id="game-canvas"></canvas>
+    </div>
+
+    <script>
+        // ==================== AUDIO ====================
+        class AudioManager {
+            constructor() {
+                this.ctx = null;
+                this.soundEnabled = true;
+            }
+            init() {
+                try {
+                    this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+                } catch(e) {}
+                document.addEventListener('click', () => {
+                    if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+                }, { once: true });
+            }
+            playTone(freq, type, duration, vol=0.1) {
+                if (!this.ctx || !this.soundEnabled) return;
+                const t = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, t);
+                gain.gain.setValueAtTime(vol, t);
+                gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(t); osc.stop(t + duration);
+            }
+            bounce() { this.playTone(600, 'square', 0.1); }
+            breakBrick() { this.playTone(900, 'square', 0.12); }
+            breakPowerUp() { this.playTone(1200, 'sine', 0.2); }
+            unbreakable() { this.playTone(200, 'triangle', 0.15); }
+            loseLife() { this.playTone(150, 'sawtooth', 0.4); }
+            gameOver() { this.playTone(200, 'square', 0.3); this.playTone(100, 'square', 0.4); }
+            levelComplete() {
+                this.playTone(800, 'square', 0.2);
+                this.playTone(1200, 'square', 0.2);
+                this.playTone(1600, 'square', 0.3);
+            }
+            countdownBeep() { this.playTone(440, 'square', 0.2); }
+            countdownGo() { this.playTone(880, 'square', 0.3); }
+            setSoundEnabled(enabled) {
+                this.soundEnabled = enabled;
+                document.getElementById('btn-sound-settings').innerText = enabled ? 'Effets sonores : ON' : 'Effets sonores : OFF';
+                document.getElementById('btn-sound-settings').classList.toggle('active', enabled);
+            }
+        }
+        window.audio = new AudioManager();
+
+        // ==================== THEMES & DIFFICULTÉ ====================
+        const LEVEL_THEMES = [
+            { bgColor: '#0f172a', brickColors: ['#00f2ff','#9d00ff','#ff00de'], paddleColor: '#fff', ballColor: '#fff', accent: '#00f2ff' },
+            { bgColor: '#2e1a3c', brickColors: ['#ff6b6b','#ffa726','#ffd93e'], paddleColor: '#ffb347', ballColor: '#ff6b6b', accent: '#ffa726' },
+            { bgColor: '#1e3c2a', brickColors: ['#66bb6a','#43a047','#2e7d32'], paddleColor: '#a5d6a7', ballColor: '#fff', accent: '#66bb6a' },
+            { bgColor: '#1a1a3c', brickColors: ['#42a5f5','#1e88e5','#1565c0'], paddleColor: '#90caf9', ballColor: '#fff', accent: '#42a5f5' },
+            { bgColor: '#3c1a1a', brickColors: ['#ef5350','#e53935','#c62828'], paddleColor: '#ef9a9a', ballColor: '#ffcdd2', accent: '#ef5350' }
+        ];
+        const BACKGROUND_GROUPS = [
+            { bodyColor: '#030712', starColor: '#00f2ff', lineColor: 'rgba(0,242,255,0.15)' },
+            { bodyColor: '#1a1025', starColor: '#9d00ff', lineColor: 'rgba(157,0,255,0.15)' },
+            { bodyColor: '#0f1f1a', starColor: '#66bb6a', lineColor: 'rgba(102,187,106,0.15)' },
+            { bodyColor: '#141a2e', starColor: '#42a5f5', lineColor: 'rgba(66,165,245,0.15)' },
+            { bodyColor: '#2e1515', starColor: '#ef5350', lineColor: 'rgba(239,83,80,0.15)' },
+            { bodyColor: '#1a2520', starColor: '#4dd0e1', lineColor: 'rgba(77,208,225,0.15)' },
+            { bodyColor: '#1f1a2e', starColor: '#b39ddb', lineColor: 'rgba(179,157,219,0.15)' },
+            { bodyColor: '#2e1f2a', starColor: '#f48fb1', lineColor: 'rgba(244,143,177,0.15)' },
+            { bodyColor: '#1a2530', starColor: '#64b5f6', lineColor: 'rgba(100,181,246,0.15)' },
+            { bodyColor: '#2a2218', starColor: '#ffb74d', lineColor: 'rgba(255,183,77,0.15)' }
+        ];
+        const DIFFICULTY = {
+            getConfig(level) {
+                if (level <= 5) return { speedMultiplier: 0.8, paddleWidth: 155, rows: 4, cols: 8, unbreakableChance: 0, powerUpChance: 0 };
+                const t = Math.min(1, (level - 6) / 44);
+                return {
+                    speedMultiplier: 1.0 + t * 1.2,
+                    paddleWidth: Math.round(140 - t * 60),
+                    rows: Math.round(5 + t * 2),
+                    cols: Math.round(8 + t * 1),
+                    unbreakableChance: t * 0.25,
+                    powerUpChance: 0.1 + t * 0.15
+                };
+            }
+        };
+
+        // ==================== UI ====================
+        const UI = {
+            showScreen(id) {
+                document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+                document.getElementById(id).classList.add('active');
+                if (id === 'screen-menu') Game.updateMenuContinueButton();
+                if (id === 'screen-settings') {
+                    const btn = document.getElementById('btn-sound-settings');
+                    btn.innerText = window.audio.soundEnabled ? 'Effets sonores : ON' : 'Effets sonores : OFF';
+                    btn.classList.toggle('active', window.audio.soundEnabled);
+                }
+                if (id === 'screen-over') Game.updateContinueButtonState();
+            }
+        };
+
+        // ==================== JEU ====================
+        const Game = {
+            canvas: null, ctx: null, width: 800, height: 1000,
+            level: 1, score: 0, levelStartScore: 0, lives: 3,
+            paused: false, state: 'MENU',
+            balls: [], paddle: null, bricks: [], particles: [],
+            animId: null, countdown: 0, countdownTimer: null,
+            currentTheme: null, currentConfig: null,
+            continuesRemaining: 2, showExtraLives: 0,
+            powerUpText: '', powerUpTextTimer: 0,
+
+            init() {
+                this.canvas = document.getElementById('game-canvas');
+                this.ctx = this.canvas.getContext('2d');
+                this.resize();
+                window.addEventListener('resize', () => this.resize());
+                this.initControls();
+                BackgroundEffect.init();
+                window.audio.init();
+                window.audio.setSoundEnabled(true);
+                document.getElementById('btn-play').onclick = () => this.start(1,0);
+                document.getElementById('btn-retry-level').onclick = () => this.restartLevel();
+                document.getElementById('btn-continue-over').onclick = () => this.continueGame();
+                document.getElementById('btn-sound-settings').onclick = () => window.audio.setSoundEnabled(!window.audio.soundEnabled);
+                this.updateMenuContinueButton();
+            },
+
+            updateMenuContinueButton() {
+                const save = localStorage.getItem('techx_save');
+                const btn = document.getElementById('btn-continue');
+                if (save) {
+                    try {
+                        const data = JSON.parse(save);
+                        if (data.level) {
+                            btn.style.display = 'block';
+                            btn.onclick = () => this.start(data.level, data.score||0);
+                            return;
+                        }
+                    } catch(e) {}
+                }
+                btn.style.display = 'none';
+            },
+
+            updateContinueButtonState() {
+                const btn = document.getElementById('btn-continue-over');
+                btn.style.display = this.continuesRemaining > 0 ? 'block' : 'none';
+                if (this.continuesRemaining > 0) btn.innerText = `Continuer (+2 vies) [${this.continuesRemaining}]`;
+            },
+
+            resize() {
+                const ratio = this.width / this.height;
+                let w = window.innerWidth, h = window.innerHeight;
+                if (w / h > ratio) w = h * ratio; else h = w / ratio;
+                this.canvas.style.width = w + 'px';
+                this.canvas.style.height = h + 'px';
+                this.canvas.width = this.width;
+                this.canvas.height = this.height;
+            },
+
+            initControls() {
+                const move = (e) => {
+                    if (this.state !== 'PLAYING' || this.paused) return;
+                    const x = e.touches ? e.touches[0].clientX : e.clientX;
+                    const rect = this.canvas.getBoundingClientRect();
+                    const pos = (x - rect.left) * (this.width / rect.width);
+                    this.paddle.x = Math.max(0, Math.min(this.width - this.paddle.w, pos - this.paddle.w/2));
+                };
+                window.addEventListener('mousemove', move);
+                window.addEventListener('touchmove', move, { passive: false });
+            },
+            saveProgress(lvl, sc) { localStorage.setItem('techx_save', JSON.stringify({level: lvl, score: sc})); },
+            start(level, initialScore = 0) {
+                this.level = level; this.score = initialScore; this.levelStartScore = initialScore;
+                this.lives = 3; this.paused = false; this.state = 'PLAYING';
+                this.continuesRemaining = 2; this.showExtraLives = 0;
+                this.powerUpText = ''; this.powerUpTextTimer = 0; this.balls = [];
+                this.currentConfig = DIFFICULTY.getConfig(level);
+                this.setupLevel(); this.applyThemeAndBackground();
+                UI.showScreen('screen-game');
+                if (this.animId) cancelAnimationFrame(this.animId);
+                this.loop(); this.updateHUD();
+            },
+            restartLevel() { this.start(this.level, this.levelStartScore); },
+            continueGame() {
+                if (this.continuesRemaining <= 0) return;
+                this.continuesRemaining--;
+                this.lives = 2; this.showExtraLives = 60; this.state = 'PLAYING'; this.paused = false;
+                const speed = 6 * (this.currentConfig.speedMultiplier||1);
+                const ball = this.balls[0] || this.ball;
+                ball.x = 400; ball.y = 900; ball.dy = -9 * (this.currentConfig.speedMultiplier||1);
+                ball.dx = speed * (Math.random()>0.5?1:-1);
+                this.balls = [ball];
+                UI.showScreen('screen-game'); this.updateHUD(); this.updateContinueButtonState();
+            },
+            setupLevel() {
+                const cfg = this.currentConfig;
+                this.paddle = { x:340, y:920, w:cfg.paddleWidth, h:20 };
+                const speed = 6 * cfg.speedMultiplier;
+                this.ball = { x:400, y:900, dx:speed*(Math.random()>0.5?1:-1), dy:-9*cfg.speedMultiplier, r:10 };
+                this.balls = [this.ball];
+                this.generateBricks();
+                this.particles = [];
+                this.updateHUD();
+            },
+            generateBricks() {
+                this.bricks = [];
+                const cfg = this.currentConfig, rows = cfg.rows, cols = cfg.cols, pad = 10;
+                const w = (this.width - (cols+1)*pad) / cols;
+                const theme = LEVEL_THEMES[(this.level-1)%LEVEL_THEMES.length];
+                for (let r=0; r<rows; r++) {
+                    for (let c=0; c<cols; c++) {
+                        let type = 'normal', color = theme.brickColors[r%theme.brickColors.length];
+                        if (Math.random() < cfg.unbreakableChance) { type = 'unbreakable'; color = '#475569'; }
+                        else if (this.level >= 3 && Math.random() < cfg.powerUpChance) {
+                            const rand = Math.random();
+                            if (rand < 0.33) { type = 'multiball'; color = '#ffd700'; }
+                            else if (rand < 0.66) { type = 'vertical'; color = '#ff4500'; }
+                            else { type = 'horizontal'; color = '#00ff7f'; }
+                        }
+                        this.bricks.push({
+                            x: pad + c*(w+pad), y: 120 + r*(30+pad),
+                            w, h:30, type, health: type==='unbreakable'?999:1, color
+                        });
+                    }
+                }
+            },
+            applyThemeAndBackground() {
+                this.currentTheme = LEVEL_THEMES[(this.level-1)%LEVEL_THEMES.length];
+                const gIdx = Math.min(Math.floor((this.level-1)/5), BACKGROUND_GROUPS.length-1);
+                const bg = BACKGROUND_GROUPS[gIdx];
+                document.body.style.backgroundColor = bg.bodyColor;
+                BackgroundEffect.setColors(bg.starColor, bg.lineColor);
+            },
+            togglePause() {
+                if (this.state !== 'PLAYING') return;
+                this.paused = true;
+                UI.showScreen('screen-pause');
+            },
+            resumeFromPause() {
+                if (!this.paused) return;
+                this.paused = false; this.state = 'COUNTDOWN'; this.countdown = 3;
+                UI.showScreen('screen-game');
+                this.startCountdown();
+            },
+            startCountdown() {
+                clearInterval(this.countdownTimer);
+                this.countdownTimer = setInterval(() => {
+                    if (this.paused || this.state !== 'COUNTDOWN') return;
+                    this.countdown--;
+                    if (this.countdown > 0) window.audio.countdownBeep();
+                    else { window.audio.countdownGo(); this.state='PLAYING'; clearInterval(this.countdownTimer); }
+                }, 1000);
+            },
+            updateHUD() {
+                document.getElementById('hud-level').innerText = String(this.level).padStart(2,'0');
+                document.getElementById('hud-score').innerText = String(this.score).padStart(4,'0');
+                document.getElementById('hud-lives').innerText = this.lives;
+            },
+            spawnParticles(x,y,color) {
+                for(let i=0;i<8;i++) this.particles.push({x,y,dx:(Math.random()-0.5)*10,dy:(Math.random()-0.5)*10,life:1,color});
+            },
+            activatePowerUp(type, brick) {
+                if (type === 'multiball') {
+                    this.balls.push({
+                        x: this.ball.x, y: this.ball.y,
+                        dx: (Math.random()*8-4)*(this.currentConfig.speedMultiplier||1),
+                        dy: -8*(this.currentConfig.speedMultiplier||1), r:10
+                    });
+                    this.powerUpText = 'MULTIBALL!'; this.powerUpTextTimer = 40;
+                } else if (type === 'vertical') {
+                    this.bricks.forEach(b => { if (b.health>0 && Math.abs(b.x+b.w/2 - (brick.x+brick.w/2)) < brick.w/2+5) {
+                        b.health=0; this.score+=10; this.spawnParticles(b.x+b.w/2,b.y+b.h/2,b.color);
+                    }});
+                    this.powerUpText = 'COLONNE DÉTRUITE!'; this.powerUpTextTimer = 40;
+                } else if (type === 'horizontal') {
+                    this.bricks.forEach(b => { if (b.health>0 && Math.abs(b.y+b.h/2 - (brick.y+brick.h/2)) < brick.h/2+5) {
+                        b.health=0; this.score+=10; this.spawnParticles(b.x+b.w/2,b.y+b.h/2,b.color);
+                    }});
+                    this.powerUpText = 'LIGNE DÉTRUITE!'; this.powerUpTextTimer = 40;
+                }
+                window.audio.breakPowerUp();
+                this.updateHUD();
+            },
+            loop() {
+                if (!this.paused) {
+                    if (this.state === 'PLAYING' || this.state === 'COUNTDOWN') {
+                        if (this.state === 'PLAYING') this.update();
+                        this.draw();
+                    }
+                }
+                this.animId = requestAnimationFrame(() => this.loop());
+            },
+            update() {
+                if (this.showExtraLives > 0) this.showExtraLives--;
+                if (this.powerUpTextTimer > 0) this.powerUpTextTimer--;
+                else this.powerUpText = '';
+
+                for (let i=this.balls.length-1; i>=0; i--) {
+                    const b = this.balls[i];
+                    b.x += b.dx; b.y += b.dy;
+                    if (b.x<b.r || b.x>this.width-b.r) { b.dx*=-1; window.audio.bounce(); }
+                    if (b.y<b.r) { b.dy*=-1; window.audio.bounce(); }
+                    if (b.y > this.paddle.y - b.r && b.y < this.paddle.y+this.paddle.h && b.x>this.paddle.x && b.x<this.paddle.x+this.paddle.w) {
+                        b.dy = -Math.abs(b.dy);
+                        b.dx = (b.x - (this.paddle.x+this.paddle.w/2)) * 0.2;
+                        window.audio.bounce();
+                    }
+                    if (b.y > this.height) {
+                        this.balls.splice(i,1);
+                        if (this.balls.length === 0) {
+                            this.lives--;
+                            window.audio.loseLife();
+                            this.updateHUD();
+                            if (this.lives <= 0) {
+                                this.state = 'OVER';
+                                window.audio.gameOver();
+                                document.getElementById('final-score').innerText = String(this.score).padStart(4,'0');
+                                UI.showScreen('screen-over');
+                                clearInterval(this.countdownTimer);
+                                return;
+                            } else {
+                                const speed = 6*(this.currentConfig.speedMultiplier||1);
+                                this.ball = { x:400, y:900, dx:speed*(Math.random()>0.5?1:-1), dy:-9*(this.currentConfig.speedMultiplier||1), r:10 };
+                                this.balls = [this.ball];
+                                this.state = 'PLAYING';
+                            }
+                        }
+                    }
+
+                    for (let brick of this.bricks) {
+                        if (brick.health <= 0) continue;
+                        if (b.x > brick.x && b.x < brick.x+brick.w && b.y > brick.y && b.y < brick.y+brick.h) {
+                            if (brick.type === 'unbreakable') {
+                                b.dy *= -1;
+                                window.audio.unbreakable();
+                            } else {
+                                brick.health--;
+                                if (brick.health <= 0) {
+                                    if (brick.type !== 'normal') this.activatePowerUp(brick.type, brick);
+                                    this.score += 10;
+                                    this.spawnParticles(b.x+brick.w/2, b.y+brick.h/2, brick.color);
+                                    window.audio.breakBrick();
+                                }
+                                b.dy *= -1;
+                            }
+                            this.updateHUD();
+                            break;
+                        }
+                    }
+                }
+
+                let active = 0;
+                this.bricks.forEach(b => { if (b.health>0 && b.type!=='unbreakable') active++; });
+                if (active === 0) {
+                    this.state = 'WIN';
+                    const bonus = this.level*100; this.score += bonus;
+                    document.getElementById('complete-title').innerText = `NIVEAU ${String(this.level).padStart(2,'0')} TERMINÉ`;
+                    document.getElementById('complete-score').innerText = `+${bonus}`;
+                    document.getElementById('btn-next-level').onclick = () => this.start(this.level+1, this.score);
+                    document.getElementById('btn-replay-win').onclick = () => this.start(this.level, this.levelStartScore);
+                    UI.showScreen('screen-complete');
+                    this.saveProgress(this.level+1, this.score);
+                    clearInterval(this.countdownTimer);
+                }
+                for (let i=this.particles.length-1; i>=0; i--) {
+                    const p = this.particles[i]; p.x+=p.dx; p.y+=p.dy; p.life-=0.02;
+                    if (p.life<=0) this.particles.splice(i,1);
+                }
+            },
+            draw() {
+                const ctx = this.ctx;
+                ctx.clearRect(0,0,this.width,this.height);
+                ctx.fillStyle = this.currentTheme.bgColor; ctx.fillRect(0,0,this.width,this.height);
+                this.bricks.forEach(b => {
+                    if (b.health<=0) return;
+                    ctx.shadowBlur=15; ctx.shadowColor=b.color; ctx.fillStyle=b.color;
+                    ctx.fillRect(b.x,b.y,b.w,b.h);
+                    if (b.type!=='normal' && b.type!=='unbreakable') {
+                        ctx.shadowBlur=0; ctx.fillStyle='#000'; ctx.font='bold 14px Inter';
+                        ctx.textAlign='center';
+                        ctx.fillText(b.type==='multiball'?'⨁':(b.type==='vertical'?'↕':'↔'), b.x+b.w/2, b.y+b.h/2+5);
+                    }
+                });
+                ctx.shadowBlur=20; ctx.shadowColor=this.currentTheme.accent;
+                ctx.fillStyle=this.currentTheme.paddleColor;
+                ctx.fillRect(this.paddle.x, this.paddle.y, this.paddle.w, this.paddle.h);
+                this.balls.forEach(b => { ctx.beginPath(); ctx.arc(b.x,b.y,b.r,0,Math.PI*2); ctx.fillStyle=this.currentTheme.ballColor; ctx.fill(); });
+                ctx.shadowBlur=0;
+                this.particles.forEach(p => { ctx.globalAlpha=p.life; ctx.fillStyle=p.color; ctx.fillRect(p.x,p.y,4,4); });
+                ctx.globalAlpha=1;
+
+                if (this.powerUpTextTimer>0) {
+                    const alpha = Math.min(1, this.powerUpTextTimer/20);
+                    ctx.font='bold 40px Inter'; ctx.fillStyle=`rgba(255,255,255,${alpha})`;
+                    ctx.textAlign='center'; ctx.shadowBlur=25; ctx.shadowColor='#ffd700';
+                    ctx.fillText(this.powerUpText, this.width/2, this.height/2+150);
+                    ctx.shadowBlur=0;
+                }
+                if (this.showExtraLives>0) {
+                    const alpha = Math.min(1, this.showExtraLives/30);
+                    ctx.font='bold 48px Inter'; ctx.fillStyle=`rgba(255,255,255,${alpha})`;
+                    ctx.textAlign='center'; ctx.shadowBlur=20; ctx.shadowColor='#ff00de';
+                    ctx.fillText('+2 VIES', this.width/2, this.height/2);
+                    ctx.shadowBlur=0;
+                }
+                if (this.state==='COUNTDOWN') {
+                    ctx.font = `bold ${this.countdown>0?64:48}px Inter`; ctx.fillStyle='#fff';
+                    ctx.textAlign='center'; ctx.shadowBlur=30; ctx.shadowColor='#00f2ff';
+                    ctx.fillText(this.countdown>0 ? this.countdown : 'GO!', this.width/2, this.height/2);
+                    ctx.shadowBlur=0;
+                }
+            }
+        };
+
+        // ---------- BACKGROUND ----------
+        const BackgroundEffect = {
+            canvas: null, ctx: null, stars: [], starColor: '#00f2ff', lineColor: 'rgba(0,242,255,0.15)',
+            init() {
+                this.canvas = document.getElementById('bg-canvas');
+                this.ctx = this.canvas.getContext('2d');
+                this.resize(); window.addEventListener('resize', () => this.resize());
+                this.animate();
+            },
+            resize() {
+                this.canvas.width = window.innerWidth;
+                this.canvas.height = window.innerHeight;
+                this.stars = [];
+                for (let i=0; i<80; i++) this.stars.push({
+                    x: Math.random()*this.canvas.width, y: Math.random()*this.canvas.height,
+                    r: Math.random()*2+0.5, b: Math.random(), s: Math.random()*0.5+0.1
+                });
+            },
+            setColors(s,l) { this.starColor=s; this.lineColor=l; },
+            animate() {
+                const ctx = this.ctx;
+                ctx.clearRect(0,0,this.canvas.width,this.canvas.height);
+                this.stars.forEach(star => {
+                    star.b += star.s*0.01; if (star.b>1||star.b<0) star.s*=-1;
+                    const alpha = 0.5+star.b*0.5;
+                    ctx.fillStyle = this.starColor.startsWith('#') ? this.starColor+Math.floor(alpha*255).toString(16).padStart(2,'0') : this.starColor.replace('rgb','rgba').replace(')',`, ${alpha})`);
+                    ctx.beginPath(); ctx.arc(star.x, star.y, star.r, 0, Math.PI*2); ctx.fill();
+                });
+                ctx.strokeStyle = this.lineColor; ctx.lineWidth = 0.5;
+                for (let i=0; i<this.stars.length; i++) {
+                    for (let j=i+1; j<this.stars.length; j++) {
+                        const dx = this.stars[i].x-this.stars[j].x, dy = this.stars[i].y-this.stars[j].y;
+                        if (Math.sqrt(dx*dx+dy*dy) < 120) { ctx.beginPath(); ctx.moveTo(this.stars[i].x,this.stars[i].y); ctx.lineTo(this.stars[j].x,this.stars[j].y); ctx.stroke(); }
+                    }
+                }
+                requestAnimationFrame(() => this.animate());
+            }
+        };
+
+        window.onload = () => Game.init();
+
+        // Service Worker standard (pas de blob)
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('./sw.js')
+                .then(() => console.log('Service Worker activé'))
+                .catch(err => console.log('Erreur SW:', err));
+        }
+    </script>
+</body>
+</html>
